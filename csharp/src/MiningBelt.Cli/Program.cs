@@ -29,8 +29,9 @@ try
         case "analyze": Analyze(belt, args.Length > 1 ? args[1] : Path.Combine(root, "solution.json")); break;
         case "solve": Solve(belt, args); break;
         case "demo": Demo(belt, root); break;
+        case "lns": ParallelImprove(belt, args); break;
         default:
-            Console.WriteLine("commands: demo | example | analyze [file] | solve [--lns-minutes M] [--seed S] [--start file] [--beam B] [--out file]");
+            Console.WriteLine("commands: demo | example | analyze [file] | solve [--lns-minutes M] [--seed S] [--start file] [--beam B] [--out file] | lns [--minutes M] [--threads T] [--seed S] [--start file]");
             break;
     }
     return 0;
@@ -135,3 +136,54 @@ static void Demo(AsteroidBelt belt, string root)
     SaveAll(belt, sol, outPath, "C# beam search");
     Analyze(belt, outPath);
 }
+
+static void ParallelImprove(AsteroidBelt belt, string[] args)
+{
+    string? Opt(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+    double minutes = double.Parse(Opt("--minutes") ?? "60", CultureInfo.InvariantCulture);
+    int threads = int.Parse(Opt("--threads") ?? Math.Max(1, Environment.ProcessorCount - 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    int seed = int.Parse(Opt("--seed") ?? DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    string results = DataLocator.ResultsDir();
+    string outPath = Path.Combine(results, "solution_lns.json");
+    string beamPath = Path.Combine(results, "solution_cs.json");
+    string logPath = Path.Combine(results, "lns_log.txt");
+
+    var candidates = Opt("--start") is { } s ? new List<string> { s } : new List<string> { outPath, beamPath };
+    Solution? start = null;
+    double startScore = double.NegativeInfinity;
+    string startName = "";
+    foreach (var c in candidates.Where(File.Exists))
+    {
+        var sol = Solution.Load(c);
+        double sc = SolutionChecker.Check(belt, sol).Score;
+        Console.WriteLine($"  {c}: {sc:F4}");
+        if (sc > startScore) { start = sol; startScore = sc; startName = c; }
+    }
+    if (start == null)
+    {
+        Console.WriteLine("No C# tour yet: running the beam search first.");
+        var sw = Stopwatch.StartNew();
+        start = BeamSearch.StateToSolution(RunBeam(belt, new BeamParams()));
+        Console.WriteLine($"beam search finished in {sw.Elapsed.TotalSeconds:F1}s");
+        SaveAll(belt, start, beamPath, "C# beam search");
+        startScore = Lns.ScoreOf(belt, start);
+        startName = beamPath;
+    }
+
+    void Log(string line)
+    {
+        Console.WriteLine(line);
+        File.AppendAllText(logPath, line + Environment.NewLine);
+    }
+    Log($"=== {DateTime.Now:yyyy-MM-dd HH:mm} start from {startName} ({startScore:F4}), seed {seed}, {threads} workers");
+    Console.WriteLine("Press Ctrl+C to stop early (or just close the window): the best tour is saved after every improvement.\n");
+
+    using var cts = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); Console.WriteLine("stopping after the current repairs..."); };
+
+    var (best, score) = Lns.ParallelLns(belt, start, TimeSpan.FromMinutes(minutes), threads, seed,
+        onImprovement: (sol, sc) => SaveAll(belt, sol, outPath, "C# beam search + parallel LNS"),
+        log: Log, ct: cts.Token);
+    Log($"best tour: {score:F4} (started at {startScore:F4}) -> {outPath}");
+}
+

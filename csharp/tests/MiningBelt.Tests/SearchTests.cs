@@ -39,6 +39,17 @@ public class SearchTests
     }
 
     [Fact]
+    public void ParallelLnsNeverMakesTheTourWorse()
+    {
+        var start = BeamSearch.StateToSolution(new BeamSearch(TestData.Belt).Run());
+        double startScore = Lns.ScoreOf(TestData.Belt, start);
+        var (best, score) = Lns.ParallelLns(TestData.Belt, start, TimeSpan.FromSeconds(1), workers: 2, seed: 7,
+            cutLo: 0.90, cutHi: 0.97);
+        Assert.True(score >= startScore - 1e-9);
+        Assert.Equal(score, SolutionChecker.Check(TestData.Belt, best).Score, 9);
+    }
+
+    [Fact]
     public void SolutionJsonRoundTrips()
     {
         var sol = Evaluator.ExampleSolution();

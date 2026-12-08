@@ -53,5 +53,64 @@ public static class Lns
         return (best, bestScore);
     }
 
+    public static (Solution Best, double Score) ParallelLns(AsteroidBelt b, Solution start, TimeSpan limit, int workers,
+        int seed, Action<Solution, double>? onImprovement = null, Action<string>? log = null, CancellationToken ct = default,
+        double cutLo = 0.35, double cutHi = 0.95)
+    {
+        var gate = new object();
+        var best = start;
+        double bestScore = ScoreOf(b, start);
+        int iterations = 0, improvements = 0;
+        var sw = Stopwatch.StartNew();
+        log?.Invoke(Inv($"parallel LNS: {workers} workers, {limit.TotalMinutes:F0} min, start {bestScore:F4}"));
+
+        void Worker(int w)
+        {
+            var rng = new Random(unchecked(seed * 1000003 + w * 7919));
+            while (sw.Elapsed < limit && !ct.IsCancellationRequested)
+            {
+                Solution current;
+                lock (gate) current = best;
+                int n = current.Ids.Count;
+                int k = Math.Max(1, (int)((cutLo + rng.NextDouble() * (cutHi - cutLo)) * (n - 1)));
+                var v = RandomVariant(rng) with { MaxDegreeOfParallelism = 1 };
+                var bs = new BeamSearch(b, v);
+                State res;
+                try { res = bs.Run(new[] { bs.SolutionToState(current, k) }, ct); }
+                catch (OperationCanceledException) { break; }
+                var cand = BeamSearch.StateToSolution(res);
+                double sc;
+                try { sc = SolutionChecker.Check(b, cand).Score; }
+                catch (InvalidOperationException) { continue; }
+                lock (gate)
+                {
+                    iterations++;
+                    if (sc > bestScore + 1e-9)
+                    {
+                        best = cand;
+                        bestScore = sc;
+                        improvements++;
+                        cand.Score = sc;
+                        log?.Invoke(Inv($"[{sw.Elapsed:hh\\:mm\\:ss}] repair {iterations}: worker {w} cut {k}/{n} -> {sc:F4}  ** new best"));
+                        onImprovement?.Invoke(cand, sc);
+                    }
+                    else if (iterations % 50 == 0)
+                    {
+                        log?.Invoke(Inv($"[{sw.Elapsed:hh\\:mm\\:ss}] {iterations} repairs, {improvements} improvements, best {bestScore:F4}"));
+                    }
+                }
+            }
+        }
+
+        var threads = Enumerable.Range(0, workers)
+            .Select(w => Task.Factory.StartNew(() => Worker(w), CancellationToken.None,
+                                               TaskCreationOptions.LongRunning, TaskScheduler.Default))
+            .ToArray();
+        Task.WaitAll(threads);
+        log?.Invoke(Inv($"finished: {iterations} repairs, {improvements} improvements, best {bestScore:F4} in {sw.Elapsed.TotalMinutes:F1} min"));
+        best.Score = bestScore;
+        return (best, bestScore);
+    }
+
     private static string Inv(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
 }
