@@ -1,0 +1,20 @@
+{
+  "profiles": {
+    "demo (validate + beam search)": {
+      "commandName": "Project",
+      "commandLineArgs": "demo"
+    },
+    "official example": {
+      "commandName": "Project",
+      "commandLineArgs": "example"
+    },
+    "analyze Python solution": {
+      "commandName": "Project",
+      "commandLineArgs": "analyze"
+    },
+    "solve + 5 min LNS": {
+      "commandName": "Project",
+      "commandLineArgs": "solve --lns-minutes 5 --seed 1"
+    }
+  }
+}

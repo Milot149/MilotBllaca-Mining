@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>MiningBelt.Core</RootNamespace>
+    <!-- The search is compute-heavy: optimise even in Debug so F5 runs at full speed. -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+</Project>

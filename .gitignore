@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# C# / Visual Studio build output
+.vs/
+csharp/.vs/
+csharp/**/bin/
+csharp/**/obj/
+csharp/logs/
+*.user
+
+# React dashboard
+web/node_modules/
+web/dist/
+
+# local backups and solver-run output
+solution_final.json
+submission_final.json
+results/job-*.json
+results/submission_job-*.json
+results/lns_log.txt
